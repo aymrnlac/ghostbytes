@@ -1,0 +1,16 @@
+[package]
+name = "ghostbytes"
+version = "0.1.0"
+edition = "2021"
+description = "Zero-dependency multi-format binary ghost-data X-Ray, UV-Light HTML proof report, and lossless JPEG/PNG scrubber"
+license = "MIT"
+
+[lib]
+name = "ghostbytes"
+path = "src/lib.rs"
+
+[[bin]]
+name = "ghostbytes"
+path = "src/main.rs"
+
+[dependencies]
