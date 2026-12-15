@@ -311,31 +311,32 @@ pub fn render_html(summary: &ScanSummary) -> String {
 
     let _ = write!(
         out,
-        r#"<header class="hero">
-  <div class="brand">
-    <span class="uv-dot"></span>
-    <div>
-      <h1>ghostbytes <span class="accent">// UV-Light Proof Report</span></h1>
-      <p class="subtitle">Offline binary ghost-data X-Ray. Inspect hidden bytes before you share.</p>
+        r#"<header class="masthead">
+  <div class="masthead-top">
+    <h1>ghostbytes</h1>
+    <p class="deck">Offline binary ghost-data report. Inspect hidden bytes before sharing.</p>
+  </div>
+  <dl class="ledger" aria-label="Scan summary">
+    <div class="ledger-item"><dt>Files scanned</dt><dd>{}</dd></div>
+    <div class="ledger-item"><dt>Files with leaks</dt><dd class="val-med">{}</dd></div>
+    <div class="ledger-item"><dt>Findings</dt><dd>{}</dd></div>
+    <div class="ledger-item"><dt>Hidden ghost bytes</dt><dd class="val-high">{}</dd></div>
+    <div class="ledger-item"><dt>Scan time</dt><dd>{} ms</dd></div>
+  </dl>
+  <div class="toolbar">
+    <div class="filters" role="group" aria-label="Filter by severity">
+      <button type="button" class="filter-btn" data-filter="ALL" aria-pressed="true">All ({})</button>
+      <button type="button" class="filter-btn" data-filter="HIGH" aria-pressed="false"{}>High ({})</button>
+      <button type="button" class="filter-btn" data-filter="MED" aria-pressed="false"{}>Med ({})</button>
+      <button type="button" class="filter-btn" data-filter="LOW" aria-pressed="false"{}>Low ({})</button>
+      <button type="button" class="filter-btn" data-filter="INFO" aria-pressed="false"{}>Info ({})</button>
+    </div>
+    <div class="search-wrap">
+      <label class="search-label" for="searchBox">Filter</label>
+      <input id="searchBox" class="search" type="search" placeholder="File, code, or carved text">
     </div>
   </div>
-  <section class="kpis">
-    <div class="kpi"><span class="kpi-label">Files Scanned</span><span class="kpi-val">{}</span></div>
-    <div class="kpi"><span class="kpi-label">Ghost Files</span><span class="kpi-val kpi-warn">{}</span></div>
-    <div class="kpi"><span class="kpi-label">Total Findings</span><span class="kpi-val kpi-uv">{}</span></div>
-    <div class="kpi"><span class="kpi-label">Hidden Ghost Bytes</span><span class="kpi-val kpi-danger">{}</span></div>
-    <div class="kpi"><span class="kpi-label">Scan Time</span><span class="kpi-val">{} ms</span></div>
-  </section>
-  <section class="controls">
-    <div class="pills" role="group" aria-label="Filter by severity">
-      <button class="pill active" data-filter="ALL">All ({})</button>
-      <button class="pill pill-high" data-filter="HIGH">HIGH ({})</button>
-      <button class="pill pill-med" data-filter="MED">MED ({})</button>
-      <button class="pill pill-low" data-filter="LOW">LOW ({})</button>
-      <button class="pill pill-info" data-filter="INFO">INFO ({})</button>
-    </div>
-    <input id="searchBox" class="search" type="search" placeholder="Filter by file, finding code, or leaked string..." aria-label="Search findings">
-  </section>
+  <p id="filterStatus" class="filter-status" role="status" aria-live="polite">Showing {} of {} files ({} findings).</p>
 </header>
 <main class="container" id="reportList">
 "#,
@@ -345,21 +346,30 @@ pub fn render_html(summary: &ScanSummary) -> String {
         html_escape(&format_bytes(summary.total_ghost_bytes)),
         summary.elapsed_ms,
         summary.total_findings,
+        if high_count == 0 { " disabled" } else { "" },
         high_count,
+        if med_count == 0 { " disabled" } else { "" },
         med_count,
+        if low_count == 0 { " disabled" } else { "" },
         low_count,
+        if info_count == 0 { " disabled" } else { "" },
         info_count,
+        summary.reports.len(),
+        summary.reports.len(),
+        summary.total_findings,
     );
 
     if summary.reports.is_empty() {
-        out.push_str("<div class=\"empty\">No files were scanned.</div>\n");
+        out.push_str("<p class=\"empty\">No files were scanned.</p>\n");
     } else {
         for report in &summary.reports {
             render_html_file_card(&mut out, report);
         }
     }
 
-    out.push_str("<div id=\"noMatches\" class=\"empty\" style=\"display:none\">No files match the active filter.</div>\n");
+    out.push_str(
+        "<p id=\"noMatches\" class=\"empty\" hidden>No files match the active filter.</p>\n",
+    );
     out.push_str("</main>\n");
     out.push_str(HTML_FOOT);
     out
@@ -400,30 +410,27 @@ fn render_html_file_card(out: &mut String, report: &FileReport) {
 
     let _ = write!(
         out,
-        r#"<article class="card" data-max-sev="{}" data-search="{}">
-  <div class="card-head">
-    <div class="file-meta">
-      <span class="sev-badge sev-{}">{}</span>
-      <span class="kind-badge">{}</span>
-      <div class="file-names">
-        <strong class="file-short">{}</strong>
-        <span class="file-path" title="{}">{}</span>
-      </div>
+        r#"<article class="file-section" data-max-sev="{}" data-search="{}" data-total-ghost="{}">
+  <header class="file-head">
+    <div class="file-title-row">
+      <span class="sev-tag sev-{}">{}</span>
+      <span class="kind-tag">{}</span>
+      <h2 class="file-short">{}</h2>
     </div>
-    <div class="file-stats">
-      <span class="stat">Size: {}</span>
-      <span class="stat stat-ghost">Ghost: {}</span>
+    <div class="file-meta-row">
+      <code class="file-path">{}</code>
+      <span class="file-figures">Size {} / Ghost <strong class="ghost-total">{}</strong></span>
     </div>
-  </div>
-  <div class="card-body">
+  </header>
+  <div class="file-body">
 "#,
         html_escape(max_sev_str),
         html_escape(&search_haystack),
+        report.total_ghost_bytes(),
         sev_class,
         html_escape(max_sev_str),
         html_escape(report.kind.as_str()),
         html_escape(&short_name),
-        html_escape(&full_path),
         html_escape(&full_path),
         html_escape(&format_bytes(report.file_size)),
         html_escape(&format_bytes(report.total_ghost_bytes())),
@@ -432,13 +439,11 @@ fn render_html_file_card(out: &mut String, report: &FileReport) {
     if let Some(err) = &report.error {
         let _ = writeln!(
             out,
-            "    <div class=\"banner banner-err\">Read error: {}</div>",
+            "    <p class=\"notice notice-err\">Read error: {}</p>",
             html_escape(err)
         );
     } else if report.findings.is_empty() {
-        out.push_str(
-            "    <div class=\"banner banner-clean\">No hidden ghost data detected.</div>\n",
-        );
+        out.push_str("    <p class=\"notice notice-clean\">No hidden ghost data detected.</p>\n");
     } else {
         for finding in &report.findings {
             render_html_finding(out, finding);
@@ -451,45 +456,46 @@ fn render_html_file_card(out: &mut String, report: &FileReport) {
 fn render_html_finding(out: &mut String, f: &Finding) {
     let sev = f.severity.as_str();
     let sev_lc = sev.to_ascii_lowercase();
-    let rem_pill = if f.scrubbable {
+    let rem_html = if f.scrubbable {
         format!(
-            "<span class=\"rem-pill rem-scrub\">Lossless --scrub ready</span> <span class=\"rem-text\">{}</span>",
+            "<span class=\"rem-ready\">Lossless --scrub ready</span> <span class=\"rem-detail\">{}</span>",
             html_escape(&f.remediation)
         )
     } else {
         format!(
-            "<span class=\"rem-pill rem-cmd\">{}</span>",
+            "<code class=\"rem-cmd\">{}</code>",
             html_escape(&f.remediation)
         )
     };
 
     let _ = write!(
         out,
-        r#"    <div class="finding" data-sev="{}">
-      <div class="finding-top">
+        r#"    <section class="finding" data-sev="{}" data-ghost="{}">
+      <div class="finding-head">
         <div class="finding-id">
-          <span class="sev-badge sev-{}">{}</span>
-          <code class="code-pill">{}</code>
-          <span class="bytes-pill">{} ghost</span>
+          <span class="sev-tag sev-{}">{}</span>
+          <code class="finding-code">{}</code>
         </div>
-        <div class="finding-rem">{}</div>
+        <span class="finding-bytes">{} ghost</span>
       </div>
       <p class="finding-summary">{}</p>
+      <p class="finding-rem">{}</p>
 "#,
         sev,
+        f.ghost_bytes,
         sev_lc,
         sev,
         html_escape(f.code),
         html_escape(&format_bytes(f.ghost_bytes)),
-        rem_pill,
         html_escape(&f.summary),
+        rem_html,
     );
 
     if let Some(ev) = &f.evidence {
         render_html_evidence(out, ev);
     }
 
-    out.push_str("    </div>\n");
+    out.push_str("    </section>\n");
 }
 
 fn render_html_evidence(out: &mut String, ev: &Evidence) {
@@ -504,38 +510,44 @@ fn render_html_evidence(out: &mut String, ev: &Evidence) {
             let thumb_b64 = base64_encode(thumb_jpeg);
             let main_pix = is_small_dims(*main_dims);
             let thumb_pix = is_small_dims(*thumb_dims);
+            let main_wh = img_size_attrs(*main_dims);
+            let thumb_wh = img_size_attrs(*thumb_dims);
 
-            out.push_str("      <div class=\"uv-compare\">\n");
+            out.push_str("      <div class=\"contact-sheet\">\n");
             if let Some(callout) = aspect_mismatch_callout(*main_dims, *thumb_dims) {
                 let _ = writeln!(
                     out,
-                    "        <div class=\"mismatch-callout\">{}</div>",
+                    "        <p class=\"mismatch-note\">{}</p>",
                     html_escape(&callout)
                 );
             }
-            out.push_str("        <div class=\"uv-grid\">\n");
+            out.push_str("        <div class=\"sheet-grid\">\n");
             let _ = write!(
                 out,
-                r#"          <figure class="uv-pane">
+                r#"          <figure class="sheet-frame">
             <figcaption><span>Main Shared File</span><code>{}</code></figcaption>
-            <div class="img-stage"><img class="uv-img{}" src="data:image/jpeg;base64,{}" alt="Main shared JPEG"></div>
+            <div class="img-stage"><img class="uv-img{}" src="data:image/jpeg;base64,{}"{} alt="Main shared JPEG ({})"></div>
           </figure>
-          <figure class="uv-pane uv-pane-leak">
+          <figure class="sheet-frame sheet-frame-leak">
             <figcaption><span>Leaked Embedded EXIF Thumbnail</span><code>{}</code></figcaption>
-            <div class="img-stage"><img class="uv-img{}" src="data:image/jpeg;base64,{}" alt="Leaked embedded EXIF thumbnail"></div>
+            <div class="img-stage"><img class="uv-img{}" src="data:image/jpeg;base64,{}"{} alt="Leaked embedded EXIF thumbnail ({})"></div>
           </figure>
 "#,
                 html_escape(&format_dims(*main_dims)),
                 if main_pix { " pixelated" } else { "" },
                 main_b64,
+                main_wh,
+                html_escape(&format_dims(*main_dims)),
                 html_escape(&format_dims(*thumb_dims)),
                 if thumb_pix { " pixelated" } else { "" },
                 thumb_b64,
+                thumb_wh,
+                html_escape(&format_dims(*thumb_dims)),
             );
             out.push_str("        </div>\n      </div>\n");
         }
         Evidence::Snippets(items) => {
-            out.push_str("      <div class=\"code-panel\">\n        <div class=\"panel-title\">Carved / Leaked Strings</div>\n        <pre>");
+            out.push_str("      <div class=\"evidence-dump\">\n        <div class=\"dump-label\">Carved strings</div>\n        <pre>");
             for (idx, item) in items.iter().enumerate() {
                 if idx > 0 {
                     out.push('\n');
@@ -552,8 +564,8 @@ fn render_html_evidence(out: &mut String, ev: &Evidence) {
         } => {
             let _ = write!(
                 out,
-                r#"      <div class="code-panel">
-        <div class="panel-title">Trailing Ghost Bytes (offset 0x{:X}, {} bytes)</div>
+                r#"      <div class="evidence-dump">
+        <div class="dump-label">Trailing bytes at offset 0x{:X} ({} bytes)</div>
         <pre>ASCII: {}
 HEX:   {}</pre>
       </div>
@@ -564,6 +576,13 @@ HEX:   {}</pre>
                 html_escape(hex_preview),
             );
         }
+    }
+}
+
+fn img_size_attrs(dims: Option<(u16, u16)>) -> String {
+    match dims {
+        Some((w, h)) if w > 0 && h > 0 => format!(" width=\"{w}\" height=\"{h}\""),
+        _ => String::new(),
     }
 }
 
@@ -584,7 +603,7 @@ fn aspect_mismatch_callout(
     let rel_diff = (mr - tr).abs() / mr.max(tr);
     if rel_diff > 0.05 {
         Some(format!(
-            "Aspect-ratio mismatch ({mw}x{mh} [{mr:.2}:1] vs {tw}x{th} [{tr:.2}:1]) -- embedded EXIF thumbnail likely reveals uncropped content!"
+            "Aspect-ratio mismatch ({mw}x{mh} [{mr:.2}:1] vs {tw}x{th} [{tr:.2}:1]): embedded EXIF thumbnail likely preserves cropped-out pixels."
         ))
     } else {
         None
@@ -648,132 +667,220 @@ const HTML_HEAD: &str = r#"<!doctype html>
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>ghostbytes // UV-Light Proof Report</title>
+<title>ghostbytes forensic report</title>
 <style>
 :root{
-  --bg:#090d16;--panel:#111827;--panel2:#0d1320;--border:#1f2a40;
-  --text:#e5edf7;--muted:#8b9bb4;--uv:#a78bfa;--uv-bg:rgba(139,92,246,.16);
-  --cyan:#22d3ee;--high:#f87171;--high-bg:rgba(239,68,68,.16);
-  --med:#fbbf24;--med-bg:rgba(245,158,11,.16);
-  --low:#38bdf8;--low-bg:rgba(56,189,248,.16);
-  --info:#94a3b8;--info-bg:rgba(148,163,184,.16);
-  --clean:#4ade80;--clean-bg:rgba(34,197,94,.16);
+  color-scheme:light dark;
+  --bg:#f6f4ef;--surface:#fbfaf7;--inset:#efece4;--rule:#d8d2c5;--rule-strong:#8f8776;
+  --ink:#171614;--ink-muted:#575248;--focus:#171614;
+  --high:#b42318;--high-tint:#fdebeb;
+  --med:#92400e;--med-tint:#fef3c7;
+  --low:#1d4ed8;--low-tint:#eff6ff;
+  --info:#4b5563;--info-tint:#f3f4f6;
+  --clean:#166534;--clean-tint:#ecfdf5;
+  --mono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+  --sans:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;
+  --r:3px;
+}
+@media(prefers-color-scheme:dark){
+  :root{
+    --bg:#111210;--surface:#171815;--inset:#0c0d0b;--rule:#2b2d27;--rule-strong:#595d50;
+    --ink:#ecebe4;--ink-muted:#a4a296;--focus:#ecebe4;
+    --high:#f87171;--high-tint:#2b1414;
+    --med:#fbbf24;--med-tint:#281f0b;
+    --low:#60a5fa;--low-tint:#132033;
+    --info:#b4b8b0;--info-tint:#1d1f1b;
+    --clean:#4ade80;--clean-tint:#112418;
+  }
 }
 *{box-sizing:border-box}
-body{margin:0;background:radial-gradient(circle at top right,#1a1435 0%,var(--bg) 42%);color:var(--text);font:14px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;min-height:100vh}
-.hero{max-width:1120px;margin:0 auto;padding:28px 20px 14px}
-.brand{display:flex;align-items:center;gap:14px;margin-bottom:20px}
-.uv-dot{width:14px;height:14px;border-radius:50%;background:var(--uv);box-shadow:0 0 18px 4px rgba(167,139,250,.75);flex:none}
-h1{margin:0;font-size:24px;letter-spacing:-.02em}
-.accent{color:var(--uv);font-weight:500}
-.subtitle{margin:2px 0 0;color:var(--muted);font-size:13px}
-.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:12px;margin-bottom:18px}
-.kpi{background:var(--panel);border:1px solid var(--border);border-radius:10px;padding:12px 14px;display:flex;flex-direction:column;gap:4px}
-.kpi-label{font-size:11px;text-transform:uppercase;letter-spacing:.08em;color:var(--muted)}
-.kpi-val{font-size:22px;font-weight:700;font-variant-numeric:tabular-nums}
-.kpi-warn{color:var(--med)}.kpi-uv{color:var(--uv)}.kpi-danger{color:var(--high)}
-.controls{display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:space-between;background:var(--panel);border:1px solid var(--border);border-radius:10px;padding:10px 12px}
-.pills{display:flex;flex-wrap:wrap;gap:6px}
-.pill{background:var(--panel2);color:var(--muted);border:1px solid var(--border);border-radius:999px;padding:5px 12px;font-size:12px;font-weight:600;cursor:pointer}
-.pill:hover{border-color:var(--uv);color:var(--text)}
-.pill.active{background:var(--uv-bg);border-color:var(--uv);color:#fff}
-.search{flex:1 1 260px;max-width:420px;background:var(--panel2);color:var(--text);border:1px solid var(--border);border-radius:8px;padding:7px 12px;font-size:13px;outline:none}
-.search:focus{border-color:var(--uv)}
-.container{max-width:1120px;margin:0 auto;padding:8px 20px 48px;display:flex;flex-direction:column;gap:16px}
-.card{background:var(--panel);border:1px solid var(--border);border-radius:12px;overflow:hidden}
-.card-head{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:12px;padding:14px 16px;background:rgba(255,255,255,.02);border-bottom:1px solid var(--border)}
-.file-meta{display:flex;align-items:center;gap:10px;min-width:0}
-.file-names{display:flex;flex-direction:column;min-width:0}
-.file-short{font-size:15px}
-.file-path{font-size:12px;color:var(--muted);font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:520px}
-.file-stats{display:flex;gap:8px;flex-wrap:wrap}
-.stat{font-size:12px;color:var(--muted);background:var(--panel2);border:1px solid var(--border);border-radius:6px;padding:3px 8px;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
-.stat-ghost{color:var(--uv);border-color:rgba(167,139,250,.35)}
-.sev-badge,.kind-badge,.code-pill,.bytes-pill,.rem-pill{display:inline-block;border-radius:6px;padding:2px 8px;font-size:11px;font-weight:700;letter-spacing:.04em}
-.sev-high,.sev-err{background:var(--high-bg);color:var(--high);border:1px solid rgba(248,113,113,.35)}
-.sev-med{background:var(--med-bg);color:var(--med);border:1px solid rgba(251,191,36,.35)}
-.sev-low{background:var(--low-bg);color:var(--low);border:1px solid rgba(56,189,248,.35)}
-.sev-info{background:var(--info-bg);color:var(--info);border:1px solid rgba(148,163,184,.35)}
-.sev-clean{background:var(--clean-bg);color:var(--clean);border:1px solid rgba(74,222,128,.35)}
-.kind-badge{background:var(--panel2);color:var(--cyan);border:1px solid var(--border)}
-.card-body{padding:14px 16px;display:flex;flex-direction:column;gap:12px}
-.finding{background:var(--panel2);border:1px solid var(--border);border-radius:10px;padding:12px 14px}
-.finding-top{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px;margin-bottom:8px}
-.finding-id,.finding-rem{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
-.code-pill{background:#182236;color:#e2e8f0;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
-.bytes-pill{background:var(--uv-bg);color:var(--uv)}
-.rem-scrub{background:var(--clean-bg);color:var(--clean);border:1px solid rgba(74,222,128,.35)}
-.rem-cmd{background:#182236;color:#cbd5e1;border:1px solid var(--border);font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-weight:500}
-.rem-text{font-size:12px;color:var(--muted)}
-.finding-summary{margin:0 0 10px;color:#d7e1ef}
-.uv-compare{border:1px solid rgba(167,139,250,.4);border-radius:10px;background:rgba(139,92,246,.06);padding:12px}
-.mismatch-callout{background:var(--high-bg);color:#fecaca;border:1px solid rgba(248,113,113,.4);border-radius:8px;padding:8px 10px;margin-bottom:10px;font-size:12px;font-weight:600}
-.uv-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:12px}
-.uv-pane{margin:0;background:var(--panel);border:1px solid var(--border);border-radius:8px;overflow:hidden}
-.uv-pane-leak{border-color:rgba(248,113,113,.55);box-shadow:0 0 22px rgba(239,68,68,.14)}
-.uv-pane figcaption{display:flex;justify-content:space-between;align-items:center;padding:8px 10px;font-size:12px;background:rgba(255,255,255,.02);border-bottom:1px solid var(--border)}
-.img-stage{display:flex;align-items:center;justify-content:center;min-height:150px;padding:14px;background:repeating-conic-gradient(#161f33 0% 25%,#111827 0% 50%) 50%/16px 16px}
-.uv-img{max-width:100%;max-height:220px;min-height:96px;border-radius:4px;border:1px solid rgba(255,255,255,.15);object-fit:contain}
-.pixelated{image-rendering:pixelated;min-width:128px}
-.code-panel{background:#070b12;border:1px solid var(--border);border-radius:8px;overflow:hidden}
-.panel-title{padding:6px 10px;font-size:11px;text-transform:uppercase;letter-spacing:.07em;color:var(--muted);background:#0d1422;border-bottom:1px solid var(--border)}
-.code-panel pre{margin:0;padding:10px 12px;font:12px/1.55 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;color:#cbd5e1;overflow-x:auto;white-space:pre-wrap;word-break:break-word}
-.banner{padding:10px 12px;border-radius:8px;font-size:13px}
-.banner-clean{background:var(--clean-bg);color:var(--clean)}
-.banner-err{background:var(--high-bg);color:var(--high)}
-.empty{text-align:center;color:var(--muted);padding:32px;background:var(--panel);border:1px dashed var(--border);border-radius:10px}
-footer{max-width:1120px;margin:0 auto;padding:0 20px 32px;color:var(--muted);font-size:12px;text-align:center}
+::selection{background:var(--ink);color:var(--bg)}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.55 var(--sans);accent-color:var(--ink)}
+a,button,input{font:inherit;color:inherit}
+:focus-visible{outline:2px solid var(--focus);outline-offset:2px}
+.masthead,.container,footer{max-width:960px;margin:0 auto;padding-inline:20px}
+.masthead{padding-top:24px;padding-bottom:12px}
+.masthead-top{margin-bottom:16px}
+h1{margin:0;font:700 22px/1.2 var(--mono);letter-spacing:-0.01em}
+.deck{margin:4px 0 0;color:var(--ink-muted);font-size:14px}
+.ledger{display:flex;flex-wrap:wrap;gap:12px 24px;margin:0 0 16px;padding:12px 0;border-top:1px solid var(--rule-strong);border-bottom:1px solid var(--rule)}
+.ledger-item{display:flex;flex-direction:column;gap:2px;min-width:110px}
+.ledger-item dt{font-size:12px;color:var(--ink-muted)}
+.ledger-item dd{margin:0;font:700 18px/1.2 var(--mono);font-variant-numeric:tabular-nums}
+.val-high{color:var(--high)}.val-med{color:var(--med)}
+.toolbar{display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:space-between;padding-bottom:12px;border-bottom:1px solid var(--rule)}
+.filters{display:flex;flex-wrap:wrap;gap:6px}
+.filter-btn{min-height:36px;padding:6px 12px;border:1px solid var(--rule-strong);border-radius:var(--r);background:var(--surface);color:var(--ink);font:600 13px/1.2 var(--mono);font-variant-numeric:tabular-nums;cursor:pointer}
+.filter-btn:hover:not(:disabled){background:var(--inset)}
+.filter-btn[aria-pressed="true"]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.filter-btn:disabled{opacity:0.42;cursor:not-allowed}
+.search-wrap{display:flex;align-items:center;gap:8px;flex:1 1 240px;max-width:360px}
+.search-label{font-size:13px;color:var(--ink-muted);white-space:nowrap}
+.search{width:100%;min-height:36px;padding:6px 10px;border:1px solid var(--rule-strong);border-radius:var(--r);background:var(--surface);color:var(--ink);font-size:16px}
+.filter-status{margin:10px 0 0;font:13px/1.4 var(--mono);color:var(--ink-muted);font-variant-numeric:tabular-nums}
+.container{padding-top:8px;padding-bottom:40px}
+.file-section{border-top:2px solid var(--rule-strong);padding:18px 0 24px}
+.file-head{margin-bottom:12px}
+.file-title-row{display:flex;flex-wrap:wrap;align-items:baseline;gap:8px}
+.file-short{margin:0;font:700 17px/1.3 var(--mono);overflow-wrap:anywhere}
+.file-meta-row{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:baseline;gap:6px 16px;margin-top:4px;font-size:13px;color:var(--ink-muted)}
+.file-path{font-family:var(--mono);font-size:12px;color:var(--ink-muted);overflow-wrap:anywhere;word-break:break-word}
+.file-figures{font-family:var(--mono);font-size:12px;font-variant-numeric:tabular-nums;white-space:nowrap}
+.ghost-total{color:var(--ink)}
+.sev-tag{display:inline-block;padding:1px 6px;border-radius:var(--r);font:700 12px/1.4 var(--mono)}
+.sev-high,.sev-err{background:var(--high-tint);color:var(--high)}
+.sev-med{background:var(--med-tint);color:var(--med)}
+.sev-low{background:var(--low-tint);color:var(--low)}
+.sev-info{background:var(--info-tint);color:var(--info)}
+.sev-clean{background:var(--clean-tint);color:var(--clean)}
+.kind-tag{font:600 12px/1.4 var(--mono);color:var(--ink-muted)}
+.file-body{display:flex;flex-direction:column}
+.finding{border-top:1px solid var(--rule);padding:14px 0}
+.finding-head{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:baseline;gap:8px;margin-bottom:6px}
+.finding-id{display:flex;flex-wrap:wrap;align-items:baseline;gap:8px}
+.finding-code{font:700 13px/1.3 var(--mono)}
+.finding-bytes{font:600 13px/1.3 var(--mono);color:var(--ink-muted);font-variant-numeric:tabular-nums}
+.finding-summary{margin:0 0 6px}
+.finding-rem{margin:0 0 10px;font-size:13px;color:var(--ink-muted);display:flex;flex-wrap:wrap;align-items:baseline;gap:8px}
+.rem-ready{display:inline-block;padding:1px 6px;border-radius:var(--r);background:var(--clean-tint);color:var(--clean);font:600 12px/1.4 var(--mono)}
+.rem-cmd{font-family:var(--mono);font-size:12px;padding:2px 6px;border-radius:var(--r);background:var(--inset);color:var(--ink);overflow-wrap:anywhere}
+.contact-sheet{margin-top:8px;padding:12px;background:var(--surface);border:1px solid var(--rule-strong);border-radius:var(--r)}
+.mismatch-note{margin:0 0 10px;padding:8px 10px;border-left:3px solid var(--high);background:var(--high-tint);color:var(--high);font-size:13px;font-weight:600}
+.sheet-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:16px}
+.sheet-frame{margin:0;border:1px solid var(--rule);border-radius:var(--r);background:var(--bg)}
+.sheet-frame-leak{border-color:var(--high)}
+.sheet-frame figcaption{display:flex;justify-content:space-between;align-items:baseline;gap:8px;padding:8px 10px;border-bottom:1px solid var(--rule);font-size:13px}
+.sheet-frame figcaption code{font-family:var(--mono);font-size:12px;color:var(--ink-muted)}
+.img-stage{position:relative;display:flex;align-items:center;justify-content:center;min-height:140px;padding:18px;background:var(--inset)}
+.img-stage::before,.img-stage::after{content:"";position:absolute;width:10px;height:10px;border-color:var(--rule-strong);border-style:solid;pointer-events:none}
+.img-stage::before{top:6px;left:6px;border-width:1px 0 0 1px}
+.img-stage::after{right:6px;bottom:6px;border-width:0 1px 1px 0}
+.sheet-frame-leak .img-stage::before,.sheet-frame-leak .img-stage::after{border-color:var(--high)}
+.uv-img{display:block;max-width:100%;height:auto;max-height:220px;border:1px solid var(--rule-strong);border-radius:var(--r);object-fit:contain}
+.pixelated{image-rendering:pixelated;min-width:128px;min-height:64px}
+.evidence-dump{margin-top:8px;border:1px solid var(--rule);border-radius:var(--r);background:var(--inset)}
+.dump-label{padding:6px 10px;border-bottom:1px solid var(--rule);font:600 12px/1.3 var(--mono);color:var(--ink-muted)}
+.evidence-dump pre{margin:0;padding:10px 12px;font:13px/1.5 var(--mono);color:var(--ink);overflow-x:auto;white-space:pre-wrap;word-break:break-word}
+.notice{margin:8px 0 0;padding:8px 10px;border-radius:var(--r);font-size:14px}
+.notice-clean{background:var(--clean-tint);color:var(--clean)}
+.notice-err{background:var(--high-tint);color:var(--high)}
+.empty{margin:16px 0;padding:24px 0;border-top:1px solid var(--rule);color:var(--ink-muted);font-family:var(--mono);font-size:13px}
+footer{padding-top:12px;padding-bottom:32px;border-top:1px solid var(--rule);color:var(--ink-muted);font:12px/1.5 var(--mono)}
+@media(max-width:640px){
+  .masthead,.container,footer{padding-inline:14px}
+  .search-wrap{max-width:none;flex-basis:100%}
+  .file-figures{white-space:normal}
+}
+@media(prefers-reduced-motion:reduce){
+  *{scroll-behavior:auto!important;transition:none!important;animation:none!important}
+}
 </style>
 </head>
 <body>
 "#;
 
-const HTML_FOOT: &str = r#"<footer>Generated locally by ghostbytes (zero network requests, offline UV-Light proof report).</footer>
+const HTML_FOOT: &str = r##"<footer>Generated locally by ghostbytes. Zero network requests.</footer>
 <script>
 (function(){
   var active="ALL";
-  var pills=document.querySelectorAll(".pill");
+  var btns=document.querySelectorAll(".filter-btn");
   var search=document.getElementById("searchBox");
-  var cards=document.querySelectorAll(".card");
+  var sections=document.querySelectorAll(".file-section");
   var noMatches=document.getElementById("noMatches");
-  function apply(){
-    var q=(search.value||"").trim().toLowerCase();
-    var shown=0;
-    cards.forEach(function(card){
-      var findings=card.querySelectorAll(".finding");
-      var text=card.getAttribute("data-search")||"";
+  var statusEl=document.getElementById("filterStatus");
+  var totalFiles=sections.length;
+  function fmtBytes(n){
+    if(n<1024){return n+" B";}
+    if(n<1048576){return (n/1024).toFixed(1)+" KB";}
+    return (n/1048576).toFixed(2)+" MB";
+  }
+  function readHash(){
+    var raw=(window.location.hash||"").replace(/^#/,"");
+    if(!raw){return;}
+    var parts=raw.split("&");
+    parts.forEach(function(part){
+      var eq=part.indexOf("=");
+      if(eq===-1){return;}
+      var k=part.slice(0,eq);
+      var v=decodeURIComponent(part.slice(eq+1));
+      if(k==="sev"&&/^(ALL|HIGH|MED|LOW|INFO)$/.test(v)){active=v;}
+      if(k==="q"&&search){search.value=v;}
+    });
+  }
+  function writeHash(){
+    var q=(search&&search.value||"").trim();
+    var items=[];
+    if(active!=="ALL"){items.push("sev="+encodeURIComponent(active));}
+    if(q){items.push("q="+encodeURIComponent(q));}
+    var next=items.length?("#"+items.join("&")):"";
+    if(window.location.hash!==next&&window.history&&window.history.replaceState){
+      window.history.replaceState(null,"",next||window.location.pathname+window.location.search);
+    }
+  }
+  function syncButtons(){
+    btns.forEach(function(b){
+      var match=(b.getAttribute("data-filter")||"ALL")===active;
+      b.setAttribute("aria-pressed",match?"true":"false");
+    });
+  }
+  function apply(pushHash){
+    var q=(search&&search.value||"").trim().toLowerCase();
+    var shownFiles=0;
+    var shownFindings=0;
+    sections.forEach(function(sec){
+      var findings=sec.querySelectorAll(".finding");
+      var text=sec.getAttribute("data-search")||"";
       var textOk=!q||text.indexOf(q)!==-1;
-      var cardOk=false;
+      var secOk=false;
+      var visibleGhost=0;
       if(findings.length===0){
-        cardOk=active==="ALL"&&textOk;
+        secOk=active==="ALL"&&textOk;
       }else{
         findings.forEach(function(f){
           var sev=f.getAttribute("data-sev");
           var sevOk=active==="ALL"||sev===active;
-          f.style.display=sevOk?"":"none";
-          if(sevOk){cardOk=true;}
+          f.hidden=!sevOk;
+          if(sevOk){
+            secOk=true;
+            shownFindings++;
+            visibleGhost+=parseInt(f.getAttribute("data-ghost")||"0",10)||0;
+          }
         });
-        cardOk=cardOk&&textOk;
+        secOk=secOk&&textOk;
+        if(!secOk){visibleGhost=0;}
       }
-      card.style.display=cardOk?"":"none";
-      if(cardOk){shown++;}
+      sec.hidden=!secOk;
+      var ghostEl=sec.querySelector(".ghost-total");
+      if(ghostEl&&findings.length>0){
+        ghostEl.textContent=fmtBytes(visibleGhost);
+      }
+      if(secOk){shownFiles++;}
     });
-    if(noMatches){noMatches.style.display=shown===0?"":"none";}
+    if(noMatches){noMatches.hidden=shownFiles!==0;}
+    if(statusEl){
+      var filterDesc=active==="ALL"?"all severities":active;
+      statusEl.textContent="Showing "+shownFiles+" of "+totalFiles+" files ("+shownFindings+" findings, filter: "+filterDesc+(q?(", query: \""+q+"\""):"")+").";
+    }
+    if(pushHash){writeHash();}
   }
-  pills.forEach(function(p){
-    p.addEventListener("click",function(){
-      pills.forEach(function(x){x.classList.remove("active");});
-      p.classList.add("active");
-      active=p.getAttribute("data-filter")||"ALL";
-      apply();
+  btns.forEach(function(b){
+    b.addEventListener("click",function(){
+      if(b.disabled){return;}
+      active=b.getAttribute("data-filter")||"ALL";
+      syncButtons();
+      apply(true);
     });
   });
-  if(search){search.addEventListener("input",apply);}
+  if(search){search.addEventListener("input",function(){apply(true);});}
+  window.addEventListener("hashchange",function(){active="ALL";if(search){search.value="";}readHash();syncButtons();apply(false);});
+  readHash();
+  syncButtons();
+  apply(false);
 })();
 </script>
 </body>
 </html>
-"#;
+"##;
 
 #[cfg(test)]
 mod tests {
@@ -918,12 +1025,20 @@ mod tests {
         assert!(html.contains("&lt;script&gt;alert(1)&lt;/script&gt;"));
         assert!(html.contains("&lt;img src=x onerror=alert(1)&gt;"));
 
-        // Side-by-side UV-Light JPEG base64 comparison + aspect ratio callout + remediation pills
+        // Side-by-side JPEG base64 comparison + aspect ratio callout + remediation hints
         assert!(html.contains("data:image/jpeg;base64,/9j/2Q=="));
         assert!(html.contains("Main Shared File"));
         assert!(html.contains("Leaked Embedded EXIF Thumbnail"));
         assert!(html.contains("Aspect-ratio mismatch"));
         assert!(html.contains("Lossless --scrub ready"));
         assert!(html.contains("qpdf --linearize in.pdf out.pdf"));
+
+        // Accessibility and web-floor invariants
+        assert!(html.contains("aria-pressed=\"true\""));
+        assert!(html.contains("aria-live=\"polite\""));
+        assert!(html.contains("color-scheme:light dark"));
+        assert!(html.contains("prefers-reduced-motion:reduce"));
+        assert!(html.contains("width=\"16\" height=\"16\""));
+        assert!(!html.contains("outline:none"));
     }
 }
