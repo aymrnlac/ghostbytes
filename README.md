@@ -9,7 +9,7 @@ Exposes hidden pre-crop thumbnails, Acropalypse tails, deleted PDF revisions, un
 cargo run -- demo
 ```
 
-Generates 5 spec-valid, zero-PII demo files under `ghostbytes-demo/`, scans them in parallel, and writes a self-contained dark-mode `ghostbytes-demo/uv-report.html` (including a side-by-side comparison of the cropped JPEG vs. its leaked uncropped EXIF thumbnail). Pass `--scrub` to also write losslessly cleaned JPEG/PNG copies under `ghostbytes-demo/scrubbed/`.
+Generates 5 spec-valid, zero-PII demo files under `ghostbytes-demo/`, scans them in parallel, and writes a self-contained light/dark archival `ghostbytes-demo/uv-report.html` (including a side-by-side comparison of the cropped JPEG vs. its leaked uncropped EXIF thumbnail). Pass `--scrub` to also write losslessly cleaned JPEG/PNG copies under `ghostbytes-demo/scrubbed/`.
 
 ### Verified CLI Output (`cargo run --quiet -- demo`)
 
