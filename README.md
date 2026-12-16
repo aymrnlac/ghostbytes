@@ -1,12 +1,16 @@
 # ghostbytes
 
 A "before you share" binary ghost-data X-Ray for JPEG, PNG, PDF, ZIP/DOCX/XLSX, and SQLite files.  
-Exposes hidden pre-crop thumbnails, Acropalypse tails, deleted PDF revisions, unindexed ZIP entries, and carved SQLite freeblocks in an offline UV-Light HTML proof report — and losslessly scrubs JPEG/PNG without re-encoding.
+Exposes hidden pre-crop thumbnails, Acropalypse tails, deleted PDF revisions, unindexed ZIP entries, and carved SQLite freeblocks in an offline forensic HTML report — and losslessly scrubs JPEG/PNG without re-encoding.
+
+![ghostbytes offline forensic HTML report showing a cropped 16x16 JPEG beside its leaked 32x16 uncropped EXIF thumbnail](docs/uv-report-preview.png)
 
 ## 10-Second Quickstart
 
+Download a prebuilt single binary for Linux, macOS, or Windows from [GitHub Releases](https://github.com/aymrnlac/ghostbytes/releases), or run directly from source:
+
 ```sh
-cargo run -- demo
+cargo run -- demo --scrub
 ```
 
 Generates 5 spec-valid, zero-PII demo files under `ghostbytes-demo/`, scans them in parallel, and writes a self-contained light/dark archival `ghostbytes-demo/uv-report.html` (including a side-by-side comparison of the cropped JPEG vs. its leaked uncropped EXIF thumbnail). Pass `--scrub` to also write losslessly cleaned JPEG/PNG copies under `ghostbytes-demo/scrubbed/`.
