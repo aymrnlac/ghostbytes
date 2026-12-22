@@ -1,5 +1,6 @@
 #![forbid(unsafe_code)]
 
+use std::collections::HashSet;
 use std::env;
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -301,6 +302,7 @@ fn write_html_file(path: &Path, summary: &ScanSummary) -> Result<(), String> {
 /// Runs lossless scrubbing into `out_dir` for all readable scanned files. Returns `true` on error.
 fn run_scrub_pass(summary: &ScanSummary, out_dir: &Path, to_stderr: bool) -> bool {
     let mut had_error = false;
+    let mut scrubbed_names = HashSet::new();
     let mut lines = Vec::new();
     lines.push(format!("\nScrub Results (out: {})", out_dir.display()));
     lines.push(
@@ -313,6 +315,21 @@ fn run_scrub_pass(summary: &ScanSummary, out_dir: &Path, to_stderr: bool) -> boo
             continue;
         }
         let name = report.path.display();
+        if matches!(
+            report.kind,
+            ghostbytes::types::FileKind::Jpeg | ghostbytes::types::FileKind::Png
+        ) {
+            if let Some(file_name) = report.path.file_name().and_then(|n| n.to_str()) {
+                let collision_key = file_name.to_ascii_lowercase();
+                if !scrubbed_names.insert(collision_key) {
+                    had_error = true;
+                    lines.push(format!(
+                        "[ERROR] {name} -> cannot safely write: multiple files have the same output name '{file_name}'"
+                    ));
+                    continue;
+                }
+            }
+        }
         match scrub_file(&report.path, out_dir) {
             ScrubStatus::Scrubbed {
                 out_path,
@@ -375,6 +392,7 @@ fn help_text() -> &'static str {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use ghostbytes::types::FileReport;
 
     fn s(items: &[&str]) -> Vec<String> {
         items.iter().map(|v| (*v).to_string()).collect()
@@ -450,5 +468,43 @@ mod tests {
         assert_eq!(parse_args(&s(&["--help"])), Ok(Command::Help));
         assert_eq!(parse_args(&s(&["-V"])), Ok(Command::Version));
         assert!(help_text().is_ascii());
+    }
+
+    #[test]
+    fn scrub_pass_rejects_output_filename_collisions() {
+        let dir =
+            std::env::temp_dir().join(format!("ghostbytes_collision_test_{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(dir.join("a")).expect("mkdir a");
+        fs::create_dir_all(dir.join("b")).expect("mkdir b");
+        fs::write(dir.join("a/photo.jpg"), [0xFF, 0xD8, 0xFF, 0xD9]).expect("write a");
+        fs::write(dir.join("b/photo.jpg"), [0xFF, 0xD8, 0xFF, 0xD9]).expect("write b");
+
+        let summary = ScanSummary {
+            files_scanned: 2,
+            files_with_findings: 0,
+            total_findings: 0,
+            total_ghost_bytes: 0,
+            elapsed_ms: 0,
+            reports: vec![
+                FileReport {
+                    path: dir.join("a/photo.jpg"),
+                    kind: ghostbytes::types::FileKind::Jpeg,
+                    file_size: 4,
+                    findings: Vec::new(),
+                    error: None,
+                },
+                FileReport {
+                    path: dir.join("b/photo.jpg"),
+                    kind: ghostbytes::types::FileKind::Jpeg,
+                    file_size: 4,
+                    findings: Vec::new(),
+                    error: None,
+                },
+            ],
+        };
+
+        assert!(run_scrub_pass(&summary, &dir.join("out"), false));
+        let _ = fs::remove_dir_all(&dir);
     }
 }

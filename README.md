@@ -1,7 +1,13 @@
 # ghostbytes
 
+[![CI](https://github.com/aymrnlac/ghostbytes/actions/workflows/ci.yml/badge.svg)](https://github.com/aymrnlac/ghostbytes/actions/workflows/ci.yml)
+[![Release](https://img.shields.io/github/v/release/aymrnlac/ghostbytes)](https://github.com/aymrnlac/ghostbytes/releases/latest)
+[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
+
 A "before you share" binary ghost-data X-Ray for JPEG, PNG, PDF, ZIP/DOCX/XLSX, and SQLite files.  
 Exposes hidden pre-crop thumbnails, Acropalypse tails, deleted PDF revisions, unindexed ZIP entries, and carved SQLite freeblocks in an offline forensic HTML report â€” and losslessly scrubs JPEG/PNG without re-encoding.
+
+**Use it before sharing exports, screenshots, scans, office documents, or database files.** Ghostbytes is offline, dependency-free, and designed to reveal evidence that may be missing from the visible file output.
 
 ![ghostbytes offline forensic HTML report showing a cropped 16x16 JPEG beside its leaked 32x16 uncropped EXIF thumbnail](docs/uv-report-preview.png)
 
@@ -118,6 +124,30 @@ Binary forensics tools parse untrusted, malformed, and adversarial containers â€
 - **Compressed PDF streams (`/FlateDecode`):** Earlier-revision `/FlateDecode` streams are reported honestly as `MED` advisory findings with byte size and flattening instructions rather than shipping a custom RFC 1951 inflater.
 - **No in-place `--scrub`:** `--scrub` always requires `--out <dir>` and refuses to run if the canonical output path matches an input file. Only JPEG and PNG are scrubbed; PDF, ZIP/DOCX/XLSX, and SQLite remain advisory-only so structural container rewrites are left to dedicated tools (`qpdf`, `sqlite3`, re-archiving).
 - **Per-file safety cap:** Individual files larger than 64 MiB are skipped with a report error to keep memory bounded during recursive scans.
+
+## Reliability and Security
+
+- Recursive directory scans skip symbolic links and process regular files in deterministic path order.
+- Every supported format parser uses checked indexing and the library is built with `#![forbid(unsafe_code)]`.
+- Parallel scan worker failures are surfaced as file-level scan errors instead of being silently converted to clean results.
+- Corrupt and truncated inputs are exercised across every scanner and scrubber with deterministic pseudo-random mutation tests.
+- HTML reports escape file names, findings, and evidence; the report and demo require no external scripts or network requests.
+
+## Development
+
+Run the complete local validation suite:
+
+```sh
+cargo fmt --check
+cargo clippy --all-targets -- -D warnings
+cargo test --locked
+```
+
+For a fast end-to-end smoke test:
+
+```sh
+cargo run --quiet -- demo --scrub
+```
 
 ## License
 
