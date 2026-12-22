@@ -61,17 +61,29 @@ pub fn scan_paths(inputs: &[PathBuf], min_severity: Severity) -> ScanSummary {
         thread::scope(|scope| {
             let mut handles = Vec::new();
             for chunk in files.chunks(chunk_size) {
-                handles.push(scope.spawn(move || {
-                    chunk
-                        .iter()
-                        .map(|path| scan_single_file(path, min_severity))
-                        .collect::<Vec<_>>()
-                }));
+                let chunk_paths = chunk.to_vec();
+                handles.push((
+                    chunk_paths.clone(),
+                    scope.spawn(move || {
+                        chunk_paths
+                            .iter()
+                            .map(|path| scan_single_file(path, min_severity))
+                            .collect::<Vec<_>>()
+                    }),
+                ));
             }
             let mut merged = Vec::with_capacity(files.len());
-            for handle in handles {
+            for (chunk_paths, handle) in handles {
                 if let Ok(part) = handle.join() {
                     merged.extend(part);
+                } else {
+                    for path in chunk_paths {
+                        merged.push(error_report(
+                            path,
+                            0,
+                            "parallel scan worker failed unexpectedly".to_string(),
+                        ));
+                    }
                 }
             }
             merged
