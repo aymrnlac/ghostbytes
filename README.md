@@ -10,6 +10,12 @@ You crop a photo, delete a few rows from a database, or save over a PDF. Often, 
 
 ![ghostbytes offline HTML report showing a cropped 16x16 JPEG beside its leaked 32x16 uncropped EXIF thumbnail](docs/uv-report-preview.png)
 
+## 48-second video walkthrough
+
+See `ghostbytes` catch and scrub a leaked EXIF thumbnail at `0:00-0:18` (followed by the rest of the toolkit):
+
+https://github.com/user-attachments/assets/3174f9c0-a9b6-4846-af2a-9958787c93bb
+
 ## Try it in 10 seconds (no setup needed)
 
 **Option 1: Download a ready-to-run file (easiest for beginners)**
